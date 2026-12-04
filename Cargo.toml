@@ -1,0 +1,14 @@
+[package]
+name = "alloc-guard"
+version = "0.1.0"
+edition = "2021"
+description = "A test allocator that refuses absurd requests and shows where they came from, and fails allocations on demand"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/tung1883/alloc-guard"
+readme = "README.md"
+keywords = ["testing", "allocator", "fuzzing", "memory", "fault-injection"]
+categories = ["development-tools::testing", "memory-management"]
+rust-version = "1.74"
+include = ["src/**", "tests/**", "README.md", "CHANGELOG.md", "LICENSE-*"]
+
+[dependencies]
