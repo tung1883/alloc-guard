@@ -1,4 +1,4 @@
-//! An allocator for tests that catches the allocation which should never have been asked for.
+//! Guard yourself against bad allocations: catch them in your tests, and see which line asked.
 //!
 //! A parser that believes a length from a damaged file asks for terabytes, and the process dies with
 //! "memory allocation failed" and no hint where. With [`Guard`] as the global allocator, a [`Limit`]

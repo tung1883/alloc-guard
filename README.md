@@ -1,8 +1,12 @@
 # alloc-guard
 
-A test allocator that refuses the allocation which should never have been asked for, and shows where it came from.
+**Guard yourself against bad allocations.** Catch them in your tests, and see which line asked.
 
-A parser that believes a length from a damaged file asks for terabytes. The process dies with `memory allocation of 70368744177672 bytes failed` and no hint where. With `alloc-guard`:
+Without help, a bad allocation only says `memory allocation of 1099511627778 bytes failed`. It does not say where.
+
+## Example
+
+A file says how long its text is, and then gives the text. This parser believes the length:
 
 ```rust
 use alloc_guard::{Guard, Limit};
@@ -10,29 +14,56 @@ use alloc_guard::{Guard, Limit};
 #[global_allocator]
 static GUARD: Guard = Guard::system();
 
-#[test]
-fn damaged_input_asks_for_nothing_absurd() {
-    Limit::none().single(64 << 20).run(|| parse(&damaged));
+/// The file says how long its text is, then gives the text.
+fn read_text(file: &[u8]) -> Vec<u8> {
+    let length = u64::from_le_bytes(file[..8].try_into().unwrap()) as usize;
+    let mut text = Vec::with_capacity(length); // the mistake: no check of `length`
+    text.extend_from_slice(&file[8..]);
+    text
+}
+
+fn main() {
+    // the length should be 2, but one byte of it is damaged
+    let damaged = [2, 0, 0, 0, 0, 1, 0, 0, b'h', b'i'];
+    // no single request may be larger than 1 MiB
+    Limit::none().single(1 << 20).run(|| read_text(&damaged));
 }
 ```
 
-The refused request is printed with a backtrace.
+Without `alloc-guard`, you get only the number of bytes. With it, you also get the way to the bad line (shortened here):
 
-| Limit | Refuses |
-|---|---|
-| `single(bytes)` | one request larger than this |
-| `total(bytes)` | holding more than this at once |
-| `fail_at(n)` | the `n`th request, to walk through every place where memory can run out |
+```
+$ cargo run --example bad_length
+alloc-guard: refused 1099511627778 bytes (a single request is limited to 1048576)
+  ...
+  15: bad_length::read_text
+             at .\examples\bad_length.rs:12:20
+  ...
+```
 
-`run` also returns what it saw: number of requests, the largest, the peak and the refusals.
+Line 12 is `Vec::with_capacity(length)`.
 
-## Limits
+## How it works
 
-- A refusal looks like memory running out: `try_reserve` returns an error; other code ends the process, after the backtrace.
-- Limits cover one thread: the one that calls `run`.
-- A panic allocates too, so a very small limit turns a panic into an abort.
-- For tests. If you only want a ceiling on a program's memory, look at the [`cap`](https://crates.io/crates/cap) crate.
+Each Rust program gets its memory from an allocator. `alloc-guard` is an allocator that sits in front of the normal one. Inside `run`, it says "no" to requests that break your limit. Outside `run`, it does nothing.
+
+## Limits you can set
+
+| Setting | It says no to | Use it to find |
+|---|---|---|
+| `single(bytes)` | one request that is too large | a length that nothing checked |
+| `total(bytes)` | too much memory in use at the same time | code that collects more and more |
+| `fail_at(n)` | request number `n` | what your code does when memory is gone |
+
+`run` also tells you how many requests there were, the largest one and the most memory in use.
+
+## Good to know
+
+- A "no" looks like a computer without free memory. `try_reserve` returns an error. Most other code stops the program, after `alloc-guard` prints where the request came from.
+- A limit counts only for the thread that calls `run`.
+- A panic needs memory too. With a very small limit, a panic stops the full program.
+- It is made for tests. If you only want to limit the memory of a program, use [`cap`](https://crates.io/crates/cap).
 
 ## License
 
-MIT or Apache-2.0, at your choice.
+MIT or Apache-2.0. You can select the license.
